@@ -215,6 +215,34 @@ Specify custom proxy endpoints via `HTTP_PROXY` / `HTTPS_PROXY` (or `--http-prox
 }
 ```
 
+#### 4. Apify (hosted fallback)
+With an [Apify](https://apify.com/) API token, a transcript request that YouTube refuses is retried once through a
+hosted transcript Actor ([stonebridgeapi/youtube-transcript-api](https://apify.com/stonebridgeapi/youtube-transcript-api)),
+billed to that token. Requests that YouTube answers don't touch Apify:
+
+```json
+{
+  "mcpServers": {
+    "youtube-transcript": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/jkawamoto/mcp-youtube-transcript",
+        "mcp-youtube-transcript"
+      ],
+      "env": {
+        "APIFY_TOKEN": "your_apify_token"
+      }
+    }
+  }
+}
+```
+*(CLI equivalent: `--apify-api-token`)*
+
+The Actor charges about $0.002 per transcript, and videos without captions aren't charged.
+Apify's free plan includes $5 of usage each month.
+`get_transcript` and `get_timed_transcript` use the fallback; `get_video_info` and `get_available_languages` don't.
+
 For more details, please visit:
 [Working around IP bans - YouTube Transcript API](https://github.com/jdepoix/youtube-transcript-api?tab=readme-ov-file#working-around-ip-bans-requestblocked-or-ipblocked-exception).
 

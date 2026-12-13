@@ -39,6 +39,12 @@ from mcp_youtube_transcript import server
 )
 @click.option("--http-proxy", metavar="URL", envvar="HTTP_PROXY", help="HTTP proxy server URL.")
 @click.option("--https-proxy", metavar="URL", envvar="HTTPS_PROXY", help="HTTPS proxy server URL.")
+@click.option(
+    "--apify-api-token",
+    metavar="TOKEN",
+    envvar="APIFY_TOKEN",
+    help="Apify API token. When YouTube refuses a transcript request, retry it once through a hosted Apify Actor.",
+)
 @click.version_option()
 def main(
     response_limit: int | None,
@@ -47,6 +53,7 @@ def main(
     scrapingant_api_token: str | None,
     http_proxy: str | None,
     https_proxy: str | None,
+    apify_api_token: str | None,
 ) -> None:
     """YouTube Transcript MCP server."""
 
@@ -61,5 +68,6 @@ def main(
         scrapingant_api_token=scrapingant_api_token,
         http_proxy=http_proxy,
         https_proxy=https_proxy,
+        apify_api_token=apify_api_token,
     ).run()
     logger.info("closed Youtube Transcript MCP server")

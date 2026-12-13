@@ -24,6 +24,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import AwareDatetime, BaseModel, Field
 from youtube_transcript_api import (
     FetchedTranscriptSnippet,
+    NoTranscriptFound,
     TranscriptList,
     YouTubeTranscriptApi,
     YouTubeTranscriptApiException,
@@ -32,6 +33,8 @@ from youtube_transcript_api.proxies import GenericProxyConfig, ProxyConfig, Webs
 from yt_dlp import YoutubeDL
 from yt_dlp.extractor.youtube import YoutubeIE
 from yt_dlp.utils import DownloadError
+
+from mcp_youtube_transcript import apify_fallback
 
 SCRAPINGANT_PROXY_URL = (
     "https://scrapingant&browser=false&forward_headers=true&proxy_type=residential:{api_token}@proxy.scrapingant.com"
@@ -42,6 +45,7 @@ SCRAPINGANT_PROXY_URL = (
 class AppContext:
     ytt_api: YouTubeTranscriptApi
     dlp: YoutubeDL
+    apify_api_token: str | None = None
 
 
 @asynccontextmanager
@@ -52,6 +56,7 @@ async def _app_lifespan(
     scrapingant_api_token: str | None = None,
     http_proxy: str | None = None,
     https_proxy: str | None = None,
+    apify_api_token: str | None = None,
 ) -> AsyncIterator[AppContext]:
     proxy_config: ProxyConfig | None = None
     ytdlp_params: dict[str, Any] = {
@@ -81,7 +86,7 @@ async def _app_lifespan(
 
         ytt_api = YouTubeTranscriptApi(http_client=http_client, proxy_config=proxy_config)
         dlp.add_info_extractor(YoutubeIE())
-        yield AppContext(ytt_api=ytt_api, dlp=dlp)
+        yield AppContext(ytt_api=ytt_api, dlp=dlp, apify_api_token=apify_api_token or None)
 
 
 class Transcript(BaseModel):
@@ -190,12 +195,34 @@ def _get_transcript_snippets(ctx: AppContext, video_url: str, lang: str) -> tupl
     else:
         languages = [lang, "en"]
 
-    info = _get_video_info(ctx, video_url)
     try:
-        transcripts = _get_transcript_list(ctx, _parse_video_id(video_url)).find_transcript(languages).fetch()
-    except YouTubeTranscriptApiException as exc:
-        raise ToolError(str(exc)) from exc
+        info = _get_video_info(ctx, video_url)
+        try:
+            transcripts = _get_transcript_list(ctx, _parse_video_id(video_url)).find_transcript(languages).fetch()
+        except YouTubeTranscriptApiException as exc:
+            raise ToolError(str(exc)) from exc
+    except ToolError as exc:
+        # YouTube answered and the language isn't there: a hosted fetch won't change that.
+        if ctx.apify_api_token is None or isinstance(exc.__cause__, NoTranscriptFound):
+            raise
+        try:
+            video_id = _parse_video_id(video_url)
+        except ValueError:
+            raise exc from None
+        return _get_transcript_snippets_via_apify(ctx.apify_api_token, video_id, languages, exc)
     return info.title, transcripts.snippets
+
+
+def _get_transcript_snippets_via_apify(
+    api_token: str, video_id: str, languages: list[str], original: ToolError
+) -> tuple[str, list[FetchedTranscriptSnippet]]:
+    """Retries a refused fetch once through the Apify Actor. Raises the original error if that fails too."""
+    try:
+        return apify_fallback.fetch_transcript(api_token, video_id, languages)
+    except apify_fallback.NoTranscriptError as exc:
+        raise ToolError(str(exc)) from exc
+    except (requests.RequestException, ValueError) as exc:
+        raise original from exc
 
 
 @lru_cache
@@ -221,6 +248,7 @@ def server(
     scrapingant_api_token: str | None = None,
     http_proxy: str | None = None,
     https_proxy: str | None = None,
+    apify_api_token: str | None = None,
 ) -> MCPServer:
     """Initializes the MCP server."""
     mcp = MCPServer(
@@ -232,6 +260,7 @@ def server(
             scrapingant_api_token=scrapingant_api_token,
             http_proxy=http_proxy,
             https_proxy=https_proxy,
+            apify_api_token=apify_api_token,
         ),
     )
 
