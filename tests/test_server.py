@@ -232,3 +232,20 @@ async def test_get_timed_transcript_pages_stay_within_response_limit(mocker: Moc
 
     assert [len(p.snippets) for p in pages] == [3, 3, 3, 1]
     assert [s for p in pages for s in p.snippets] == expect
+
+
+@pytest.mark.parametrize(("tool", "model"), [("get_transcript", Transcript), ("get_timed_transcript", TimedTranscript)])
+@pytest.mark.anyio
+async def test_pagination_passes_entry_longer_than_response_limit(
+    mocker: MockerFixture, tool: str, model: type[Transcript | TimedTranscript]
+) -> None:
+    texts = ["a", "b" * 500, "c"]
+    snippets = [FetchedTranscriptSnippet(text=t, start=0.0, duration=1.0) for t in texts]
+    mocker.patch("mcp_youtube_transcript._get_transcript_snippets", return_value=("title", snippets))
+
+    pages = await _read_pages(tool, model, 100)
+
+    if model is Transcript:
+        assert [p.transcript for p in pages] == texts
+    else:
+        assert [[s.text for s in p.snippets] for p in pages] == [[t] for t in texts]
