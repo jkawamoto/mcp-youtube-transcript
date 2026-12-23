@@ -8,9 +8,21 @@
 from typing import Any, TypeGuard
 
 import pytest
+from mcp import Client
+from mcp.types import TextContent
+from pytest_mock import MockerFixture
+from youtube_transcript_api import FetchedTranscriptSnippet
 from youtube_transcript_api.proxies import GenericProxyConfig, WebshareProxyConfig
 
-from mcp_youtube_transcript import SCRAPINGANT_PROXY_URL, AppContext, _parse_video_id, server
+from mcp_youtube_transcript import (
+    SCRAPINGANT_PROXY_URL,
+    AppContext,
+    TimedTranscript,
+    Transcript,
+    TranscriptSnippet,
+    _parse_video_id,
+    server,
+)
 
 
 def is_webshare_proxy_config(obj: Any) -> TypeGuard[WebshareProxyConfig]:
@@ -191,3 +203,32 @@ def test_parse_video_id(url: str, expected: str) -> None:
 def test_parse_video_id_invalid(url: str) -> None:
     with pytest.raises(ValueError):
         _parse_video_id(url)
+
+
+async def _read_pages(tool: str, model: type[Transcript | TimedTranscript], response_limit: int) -> list[Any]:
+    pages: list[Any] = []
+    cursor = None
+    async with Client(server(response_limit=response_limit)) as client:
+        # Bounded so that a cursor which stops advancing fails instead of hanging.
+        for _ in range(20):
+            res = await client.call_tool(tool, {"url": "https://youtu.be/video", "next_cursor": cursor})
+            assert isinstance(res.content[0], TextContent)
+            pages.append(model.model_validate_json(res.content[0].text))
+            cursor = pages[-1].next_cursor
+            if cursor is None:
+                return pages
+    raise AssertionError("pagination did not finish")
+
+
+@pytest.mark.anyio
+async def test_get_timed_transcript_pages_stay_within_response_limit(mocker: MockerFixture) -> None:
+    snippets = [FetchedTranscriptSnippet(text=f"line {i}", start=float(i), duration=1.0) for i in range(10)]
+    mocker.patch("mcp_youtube_transcript._get_transcript_snippets", return_value=("title", snippets))
+    expect = [TranscriptSnippet.from_fetched_transcript_snippet(s) for s in snippets]
+    # Room for the title and three snippets.
+    response_limit = len("title") + 1 + sum(len(s) + 1 for s in expect[:3])
+
+    pages = await _read_pages("get_timed_transcript", TimedTranscript, response_limit)
+
+    assert [len(p.snippets) for p in pages] == [3, 3, 3, 1]
+    assert [s for p in pages for s in p.snippets] == expect

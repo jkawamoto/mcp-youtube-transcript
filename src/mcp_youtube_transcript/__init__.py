@@ -285,6 +285,7 @@ def server(
                 cursor = i
                 break
             res.append(snippet)
+            size += len(snippet) + 1
 
         return TimedTranscript(title=title, snippets=res, next_cursor=cursor)
 
