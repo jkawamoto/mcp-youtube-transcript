@@ -253,7 +253,8 @@ def server(
         res = ""
         cursor = None
         for i, line in islice(enumerate(transcripts), int(next_cursor or 0), None):
-            if len(res) + len(line) + 1 > response_limit:
+            # A page takes at least one line, or the cursor would never move past a long one.
+            if res and len(res) + len(line) + 1 > response_limit:
                 cursor = i
                 break
             res += f"{line}\n"
@@ -276,15 +277,16 @@ def server(
                 title=title, snippets=[TranscriptSnippet.from_fetched_transcript_snippet(s) for s in snippets]
             )
 
-        res = []
+        res: list[TranscriptSnippet] = []
         size = len(title) + 1
         cursor = None
         for i, s in islice(enumerate(snippets), int(next_cursor or 0), None):
             snippet = TranscriptSnippet.from_fetched_transcript_snippet(s)
-            if size + len(snippet) + 1 > response_limit:
+            if res and size + len(snippet) + 1 > response_limit:
                 cursor = i
                 break
             res.append(snippet)
+            size += len(snippet) + 1
 
         return TimedTranscript(title=title, snippets=res, next_cursor=cursor)
 
