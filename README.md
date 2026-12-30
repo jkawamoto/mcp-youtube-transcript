@@ -118,10 +118,14 @@ The server registers the following MCP tools for LLM agents:
 
 ### Handling Long Videos (Pagination)
 Long videos (e.g., lectures, conferences, podcast episodes) can quickly exceed LLM token context limits.
-By default, transcripts exceeding **50,000 characters** are chunked. When a response is split,
+By default, transcripts are chunked using a limit of **50,000 characters**. When a response is split,
 a `next_cursor` is provided so the LLM agent can autonomously query the rest.
 
-To customize the chunk character limit, supply `--response-limit`.
+To customize the chunk character limit, supply `--response-limit`. This limit guides pagination;
+it is not a strict limit on the returned response. Each page includes at least one transcript
+entry, even if that entry exceeds the limit. JSON formatting and other response fields can also
+make the returned text longer than the limit.
+
 To disable pagination and fetch the entire transcript at once, set `--response-limit` to a negative value (e.g., `-1`):
 
 ```json
