@@ -651,6 +651,7 @@ name = "mcp-youtube-transcript"
 version = "0.8.6"
 source = { editable = "." }
 dependencies = [
+    { name = "anyio" },
     { name = "humanize" },
     { name = "mcp" },
     { name = "pydantic" },
@@ -673,6 +674,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "anyio", specifier = ">=4" },
     { name = "humanize", specifier = ">=4.13" },
     { name = "mcp", specifier = ">=2" },
     { name = "pydantic", specifier = ">=2.10.6" },

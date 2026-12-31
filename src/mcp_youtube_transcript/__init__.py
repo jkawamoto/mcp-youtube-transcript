@@ -9,16 +9,16 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
 from functools import lru_cache, partial
 from itertools import islice
 from typing import Any, Final
 from urllib.parse import parse_qs, urlparse
 
+import anyio
 import humanize
 import requests
-from mcp import ServerSession
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import AwareDatetime, BaseModel, Field
@@ -42,6 +42,7 @@ SCRAPINGANT_PROXY_URL = (
 class AppContext:
     ytt_api: YouTubeTranscriptApi
     dlp: YoutubeDL
+    fetch_lock: anyio.Lock = field(default_factory=anyio.Lock, compare=False)
 
 
 @asynccontextmanager
@@ -237,14 +238,16 @@ def server(
 
     @mcp.tool()
     async def get_transcript(
-        ctx: Context[ServerSession, AppContext],
+        ctx: Context[AppContext, Any],
         url: str = Field(description="The URL of the YouTube video"),
         lang: str = Field(description="The preferred language for the transcript", default="en"),
         next_cursor: int | None = Field(description="Cursor to retrieve the next page of the transcript", default=None),
     ) -> Transcript:
         """Retrieves the transcript of a YouTube video."""
 
-        title, snippets = _get_transcript_snippets(ctx.request_context.lifespan_context, url, lang)
+        app = ctx.request_context.lifespan_context
+        async with app.fetch_lock:
+            title, snippets = await anyio.to_thread.run_sync(_get_transcript_snippets, app, url, lang)
         transcripts = (item.text for item in snippets)
 
         if response_limit is None or response_limit <= 0:
@@ -263,14 +266,16 @@ def server(
 
     @mcp.tool()
     async def get_timed_transcript(
-        ctx: Context[ServerSession, AppContext],
+        ctx: Context[AppContext, Any],
         url: str = Field(description="The URL of the YouTube video"),
         lang: str = Field(description="The preferred language for the transcript", default="en"),
         next_cursor: int | None = Field(description="Cursor to retrieve the next page of the transcript", default=None),
     ) -> TimedTranscript:
         """Retrieves the transcript of a YouTube video with timestamps."""
 
-        title, snippets = _get_transcript_snippets(ctx.request_context.lifespan_context, url, lang)
+        app = ctx.request_context.lifespan_context
+        async with app.fetch_lock:
+            title, snippets = await anyio.to_thread.run_sync(_get_transcript_snippets, app, url, lang)
 
         if response_limit is None or response_limit <= 0:
             return TimedTranscript(
@@ -291,20 +296,25 @@ def server(
         return TimedTranscript(title=title, snippets=res, next_cursor=cursor)
 
     @mcp.tool()
-    def get_video_info(
-        ctx: Context[ServerSession, AppContext],
+    async def get_video_info(
+        ctx: Context[AppContext, Any],
         url: str = Field(description="The URL of the YouTube video"),
     ) -> VideoInfo:
         """Retrieves the video information."""
-        return _get_video_info(ctx.request_context.lifespan_context, url)
+        app = ctx.request_context.lifespan_context
+        async with app.fetch_lock:
+            return await anyio.to_thread.run_sync(_get_video_info, app, url)
 
     @mcp.tool()
-    def get_available_languages(
-        ctx: Context[ServerSession, AppContext],
+    async def get_available_languages(
+        ctx: Context[AppContext, Any],
         url: str = Field(description="The URL of the YouTube video"),
     ) -> list[str]:
         """Retrieves the available languages for the video."""
-        return [str(t) for t in _get_transcript_list(ctx.request_context.lifespan_context, _parse_video_id(url))]
+        app = ctx.request_context.lifespan_context
+        async with app.fetch_lock:
+            transcripts = await anyio.to_thread.run_sync(_get_transcript_list, app, _parse_video_id(url))
+        return [str(t) for t in transcripts]
 
     return mcp
 
