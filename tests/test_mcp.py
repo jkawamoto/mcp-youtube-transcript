@@ -408,3 +408,9 @@ def test_parse_time_info_missing_timestamp() -> None:
     upload_date, duration = _parse_time_info(20250921, 0, 123)
     assert upload_date == datetime(2025, 9, 21, 0, 0, 0, 0, UTC)
     assert duration == humanize.naturaldelta(timedelta(seconds=123))
+
+
+def test_parse_time_info_missing_date_and_zero_duration() -> None:
+    upload_date, duration = _parse_time_info(None, 0, 0)
+    assert upload_date is None
+    assert duration == humanize.naturaldelta(timedelta(seconds=0))

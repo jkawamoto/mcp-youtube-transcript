@@ -123,19 +123,21 @@ class VideoInfo(BaseModel):
     title: str = Field(description="Title of the video")
     description: str = Field(description="Description of the video")
     uploader: str = Field(description="Uploader of the video")
-    upload_date: AwareDatetime = Field(description="Upload date of the video")
+    upload_date: AwareDatetime | None = Field(description="Upload date of the video")
     duration: str = Field(description="Duration of the video")
 
 
-def _parse_time_info(date: int, timestamp: int, duration: int) -> tuple[datetime, str]:
-    parsed_date = datetime.strptime(str(date), "%Y%m%d").date()
-    try:
-        parsed_time = datetime.strptime(str(timestamp), "%H%M%S%f").time()
-    except ValueError:
-        # yt-dlp returns 0 when the upload time is unavailable.
-        parsed_time = time(0, 0)
-    upload_date = datetime.combine(parsed_date, parsed_time, UTC)
-    duration_str = humanize.naturaldelta(timedelta(seconds=duration))
+def _parse_time_info(date: int | str | None, timestamp: int, duration: int | None) -> tuple[datetime | None, str]:
+    upload_date = None
+    if date:
+        parsed_date = datetime.strptime(str(date), "%Y%m%d").date()
+        try:
+            parsed_time = datetime.strptime(str(timestamp), "%H%M%S%f").time()
+        except ValueError:
+            # yt-dlp returns 0 when the upload time is unavailable.
+            parsed_time = time(0, 0)
+        upload_date = datetime.combine(parsed_date, parsed_time, UTC)
+    duration_str = humanize.naturaldelta(timedelta(seconds=duration)) if duration is not None else ""
     return upload_date, duration_str
 
 
@@ -204,11 +206,13 @@ def _get_video_info(ctx: AppContext, video_url: str) -> VideoInfo:
         res = ctx.dlp.extract_info(video_url, download=False)
     except DownloadError as exc:
         raise ToolError(str(exc)) from exc
-    upload_date, duration = _parse_time_info(res["upload_date"], int(res["timestamp"] or 0), res["duration"] or 0)
+    upload_date, duration = _parse_time_info(
+        res.get("upload_date"), int(res.get("timestamp") or 0), res.get("duration")
+    )
     return VideoInfo(
-        title=res["title"] or "",
-        description=res["description"] or "",
-        uploader=res["uploader"] or "",
+        title=res.get("title") or "",
+        description=res.get("description") or "",
+        uploader=res.get("uploader") or "",
         upload_date=upload_date,
         duration=duration,
     )

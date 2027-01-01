@@ -20,6 +20,7 @@ from mcp_youtube_transcript import (
     TimedTranscript,
     Transcript,
     TranscriptSnippet,
+    VideoInfo,
     _parse_video_id,
     server,
 )
@@ -218,6 +219,41 @@ async def _read_pages(tool: str, model: type[Transcript | TimedTranscript], resp
             if cursor is None:
                 return pages
     raise AssertionError("pagination did not finish")
+
+
+@pytest.mark.parametrize(
+    "metadata", [{}, dict.fromkeys(("title", "description", "uploader", "upload_date", "timestamp", "duration"))]
+)
+@pytest.mark.anyio
+async def test_tools_with_missing_video_metadata(mocker: MockerFixture, metadata: dict[str, Any]) -> None:
+    mocker.patch("mcp_youtube_transcript.YoutubeDL.extract_info", return_value=metadata)
+    transcripts = mocker.patch("mcp_youtube_transcript._get_transcript_list")
+    transcripts.return_value.find_transcript.return_value.fetch.return_value.snippets = [
+        FetchedTranscriptSnippet(text="hello", start=0.0, duration=1.0)
+    ]
+
+    async with Client(server()) as client:
+        arguments = {"url": "https://youtu.be/video"}
+        result = await client.call_tool("get_video_info", arguments)
+        assert isinstance(result.content[0], TextContent)
+        info = VideoInfo.model_validate_json(result.content[0].text)
+        assert info.model_dump() == {
+            "title": "",
+            "description": "",
+            "uploader": "",
+            "upload_date": None,
+            "duration": "",
+        }
+
+        for tool, model in (("get_transcript", Transcript), ("get_timed_transcript", TimedTranscript)):
+            result = await client.call_tool(tool, arguments)
+            assert isinstance(result.content[0], TextContent)
+            transcript = model.model_validate_json(result.content[0].text)
+            assert transcript.title == ""
+            if isinstance(transcript, Transcript):
+                assert transcript.transcript == "hello"
+            else:
+                assert transcript.snippets[0].text == "hello"
 
 
 @pytest.mark.anyio
