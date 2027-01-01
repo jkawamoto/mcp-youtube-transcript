@@ -31,7 +31,8 @@
         "WEBSHARE_PROXY_PASSWORD": "${user_config.webshare_proxy_password}",
         "SCRAPINGANT_API_TOKEN": "${user_config.scrapingant_api_token}",
         "HTTP_PROXY": "${user_config.http_proxy}",
-        "HTTPS_PROXY": "${user_config.https_proxy}"
+        "HTTPS_PROXY": "${user_config.https_proxy}",
+        "APIFY_TOKEN": "${user_config.apify_api_token}"
       }
     }
   },
@@ -101,6 +102,14 @@
       "title": "HTTPS proxy server URL",
       "description": "URL of an HTTPS proxy server to use for secure requests (e.g. https://proxy.example.com:8080)",
       "required": false,
+      "default": ""
+    },
+    "apify_api_token": {
+      "type": "string",
+      "title": "Apify API token",
+      "description": "When YouTube refuses a transcript request, retry it once through a hosted Apify Actor billed to this token",
+      "required": false,
+      "sensitive": true,
       "default": ""
     }
   },
