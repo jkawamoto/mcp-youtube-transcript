@@ -240,7 +240,7 @@ def server(
     )
 
     @mcp.tool()
-    async def get_transcript(
+    def get_transcript(
         ctx: Context[ServerSession, AppContext],
         url: str = Field(description="The URL of the YouTube video"),
         lang: str = Field(description="The preferred language for the transcript", default="en"),
@@ -266,7 +266,7 @@ def server(
         return Transcript(title=title, transcript=res[:-1], next_cursor=cursor)
 
     @mcp.tool()
-    async def get_timed_transcript(
+    def get_timed_transcript(
         ctx: Context[ServerSession, AppContext],
         url: str = Field(description="The URL of the YouTube video"),
         lang: str = Field(description="The preferred language for the transcript", default="en"),
